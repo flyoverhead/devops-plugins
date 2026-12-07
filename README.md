@@ -18,6 +18,7 @@ Personal DevOps plugins for Claude Code: Ansible, Terraform, Go, API design, sec
 | [`post-patch-validation`](post-patch-validation/README.md) | `post-patch-validation` | `coverage-mapper`, `evidence-reviewer` |
 | [`property-based-testing`](property-based-testing/README.md) | `property-based-testing` | |
 | [`regression-hunt`](regression-hunt/README.md) | `regression-hunt`, `prepare-regression`, `hunt-regressions`, `reproduce-regression`, `replay-regression`, `adjudicate-regression`, `report-regressions` | |
+| [`sdlc`](sdlc/README.md) | `change` | |
 | [`semgrep-rule-creator`](semgrep-rule-creator/README.md) | `semgrep-rule-creator` | |
 | [`semgrep-rule-variant-creator`](semgrep-rule-variant-creator/README.md) | `semgrep-rule-variant-creator` | |
 | [`sharp-edges`](sharp-edges/README.md) | `sharp-edges` | `sharp-edges-analyzer` |
@@ -56,6 +57,7 @@ Then install the plugins you want:
 /plugin install post-patch-validation@devops
 /plugin install property-based-testing@devops
 /plugin install regression-hunt@devops
+/plugin install sdlc@devops
 /plugin install semgrep-rule-creator@devops
 /plugin install semgrep-rule-variant-creator@devops
 /plugin install sharp-edges@devops
@@ -95,6 +97,7 @@ Repeat the pair for every plugin name both marketplaces share. `claude plugin li
 | `property-based-testing` | none | Hypothesis, fast-check, `go` |
 | `patching-bugs`, `regression-hunt`, `post-patch-validation`, `code-improver` | `git`, `python3` | `gh` (not `code-improver`), the target project's own toolchain such as `go` |
 | `differential-review`, `git-cleanup` | `git` | `gh` |
+| `sdlc` | `git`, `python3`, the `superpowers` plugin | `differential-review` |
 | `audit-context-building`, `fp-check`, `insecure-defaults`, `sharp-edges`, `spec-to-code-compliance`, `variant-analysis`, `vulnerability-triage-brocards` | none | `git`, `gh` |
 
 `git` and `python3` are required by the script-backed plugins (`patching-bugs`,
