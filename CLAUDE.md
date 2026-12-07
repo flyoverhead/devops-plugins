@@ -43,3 +43,8 @@ Claude Code plugin marketplace. Each plugin lives in its own top-level directory
 - `gh api` is never in `allowed-tools`.
 - `Bash(git:*)`, `Bash(git *)` and `Bash(git -C:*)` are never pre-allowed, nor is `git grep`; every agent has a scoped `tools:` line.
 - Documented `git diff`, `git show` and patch-showing `git log` calls carry `--no-ext-diff --no-textconv` (lint rule `S11-no-ext-diff`).
+
+## Development standard
+
+Non-trivial changes follow the sdlc standard: run `/sdlc:change`. Artifacts go to
+`docs/changes/YYYY-MM-DD-<slug>/` and are committed with the code.
