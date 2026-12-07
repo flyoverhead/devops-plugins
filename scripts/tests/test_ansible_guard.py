@@ -118,6 +118,7 @@ ALLOW = [
     'ls roles # ansible-playbook site.yml',
     'echo "ansible-playbook site.yml"',
     "echo 'run ansible-playbook site.yml later'",
+    'for p in playbooks/*.yml; do $LINTER "$p"; done',
     '',
 ]
 

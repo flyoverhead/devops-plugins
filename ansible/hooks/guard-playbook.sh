@@ -263,20 +263,27 @@ def is_safe(args):
     return False
 
 
-def violates(command, depth=0):
+def violates(command, depth=0, mentioned=None):
     if depth > 6:
         return False
     cmds = []
     split(command, cmds)
+    if mentioned is None:
+        mentioned = any("ansible-playbook" in w for words in cmds for w in words)
     for words in cmds:
         hit = classify(words)
         if hit is None:
-            continue
+            # A variable or substitution as the command word cannot be resolved statically.
+            rest = prefix(words)
+            if mentioned and rest and (rest[0].startswith("$") or PLACEHOLDER in rest[0]):
+                hit = ("play", rest[1:])
+            else:
+                continue
         kind, payload = hit
         if kind == "play":
             if not is_safe(payload):
                 return True
-        elif violates(payload, depth + 1):
+        elif violates(payload, depth + 1, mentioned):
             return True
     return False
 
