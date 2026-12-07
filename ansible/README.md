@@ -24,14 +24,14 @@ Read-only: its tools are Read, Grep, Glob, `ansible-lint`, `yamllint`,
 
 | Event | Hook | Behaviour |
 |---|---|---|
-| Before `Bash` | `guard-playbook.sh` | Blocks `ansible-playbook` unless every invocation in the command has `--check`, `-C` (also in `-vC`, `-CD`), `--syntax-check`, `--list-tasks`, `--list-hosts` or `--list-tags`. Finds invocations after `;`, `&&`, `||`, pipes, in subshells, `$( )`, backticks, `bash -c` and behind wrappers such as `sudo`, `env`, `timeout`, `xargs`, `uv run`. A command word held in a variable or substitution (`$A`, `"${A}"`, `` `which …` ``) counts as `ansible-playbook` whenever the command mentions `ansible-playbook` anywhere, for example in `A=ansible-playbook` or a `for` list. A flag in a shell comment does not count. Needs `jq` or `python3`; without either it warns and allows. |
+| Before `Bash` | `guard-playbook.sh` | Blocks `ansible-playbook` unless every invocation in the command has `--check`, `-C` (also in `-vC`, `-CD`), `--syntax-check`, `--list-tasks`, `--list-hosts` or `--list-tags`. Finds invocations after `;`, `&&`, `||`, pipes, in subshells, `$( )`, backticks, `bash -c` and behind wrappers such as `sudo`, `env`, `timeout`, `xargs`, `uv run`. A command name held in a variable or substitution (`$A`, `"${A}"`, `$VENV/bin/$A`, `` `which …` ``), also behind those wrappers, counts as `ansible-playbook` whenever the command mentions `ansible-playbook` anywhere, for example in `A=ansible-playbook` or a `for` list; a path whose last part is literal, such as `$HOME/bin/notify`, does not. A flag in a shell comment does not count. Needs `jq` or `python3`; without either it warns and allows. |
 | After `Edit`/`Write` | `lint-yaml.sh` | yamllint on `.yml`/`.yaml` files with the project's `.yamllint`, or a built-in config. Skips `.git/`, `.venv/`, `.cache/` and `molecule/`. |
 | After `Edit`/`Write` | `lint-ansible.sh` | ansible-lint on `.yml`/`.yaml` files that belong to Ansible content (under `tasks/`, `handlers/`, `defaults/`, `vars/`, `meta/`, `playbooks/`, or next to `roles/`, `site.yml`, `playbook.yml`), with the project's `.ansible-lint` or `--profile production`. |
 | Session start | `session-start.sh` | Adds the installed ansible-core and Python versions to the context. |
 
 Lint findings exit with code 2 so the model sees them. A missing linter is skipped silently.
 
-Known limits of the guard: it also blocks `ansible-playbook --version`, `--help` and the text of a here-document that starts a line with the command, and it does not look inside `ssh host '…'`. Variables are not resolved, so a name split across them (`A=ansible-play; B=book; $A$B`) passes. The variable rule fails closed: a command that mentions `ansible-playbook` and also runs an unrelated `$EDITOR file` is blocked too.
+Known limits of the guard: it also blocks `ansible-playbook --version`, `--help` and the text of a here-document that starts a line with the command, and it does not look inside `ssh host '…'`. Variables are not resolved, so a name split across them (`A=ansible-play; B=book; $A$B`) passes. The variable rule fails closed: a command that mentions `ansible-playbook` (also in a here-document) and also runs an unrelated `$EDITOR file` is blocked too.
 
 ## Required tools
 

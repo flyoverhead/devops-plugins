@@ -54,3 +54,8 @@ pre-commit hook: runs on git commit (never by hand)
   `ansible-playbook` and also runs an unrelated `$VAR` command is blocked (fails closed).
 - 2026-12-07: `scripts/bump_plugin.py` reflowed `keywords` in `plugin.json` onto one item per
   line, its standard JSON format.
+- 2026-12-07, review: the rule moved from `violates()` into `classify()`, so a dynamic name is
+  also caught behind wrappers (`sudo $A`, `xargs $A`, `find -exec $A`), and it tests the
+  basename, so `$HOME/bin/notify` and `"$(git rev-parse --show-toplevel)"/scripts/x.sh` stay
+  allowed. The new cases went into `scripts/tests/test_ansible_guard.py` (7 BLOCK, 4 ALLOW; 9
+  failed before the change); the locked test is unchanged.
