@@ -174,31 +174,32 @@ def prefix(words):
     return words[i:]
 
 
-def classify(words, depth=0):
+def classify(words, depth=0, mentioned=False):
     words = prefix(words)
     if not words or depth > 8:
         return None
     name = os.path.basename(words[0])
     rest = words[1:]
-    if name == "ansible-playbook":
+    # A variable or substitution as the command name cannot be resolved statically.
+    if name == "ansible-playbook" or (mentioned and ("$" in name or PLACEHOLDER in name)):
         return ("play", rest)
     if name in ("sudo", "doas"):
-        return classify(rest[skip_options(rest, 0, {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"}):], depth + 1)
+        return classify(rest[skip_options(rest, 0, {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"}):], depth + 1, mentioned)
     if name == "env":
-        return classify(rest[skip_options(rest, 0, {"-u", "-C", "-S", "-P"}):], depth + 1)
+        return classify(rest[skip_options(rest, 0, {"-u", "-C", "-S", "-P"}):], depth + 1, mentioned)
     if name in ("nohup", "exec", "command", "builtin", "setsid", "stdbuf", "ionice", "chrt"):
-        return classify(rest[skip_options(rest, 0, {"-n", "-c", "-p", "-i", "-o", "-e"}):], depth + 1)
+        return classify(rest[skip_options(rest, 0, {"-n", "-c", "-p", "-i", "-o", "-e"}):], depth + 1, mentioned)
     if name == "nice":
-        return classify(rest[skip_options(rest, 0, {"-n", "--adjustment"}):], depth + 1)
+        return classify(rest[skip_options(rest, 0, {"-n", "--adjustment"}):], depth + 1, mentioned)
     if name == "timeout":
         j = skip_options(rest, 0, {"-s", "-k", "--signal", "--kill-after"})
-        return classify(rest[j + 1:], depth + 1)
+        return classify(rest[j + 1:], depth + 1, mentioned)
     if name == "xargs":
-        return classify(rest[skip_options(rest, 0, {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a"}):], depth + 1)
+        return classify(rest[skip_options(rest, 0, {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a"}):], depth + 1, mentioned)
     if name == "find":
         for k, w in enumerate(rest):
             if w in ("-exec", "-execdir", "-ok", "-okdir"):
-                return classify(rest[k + 1:], depth + 1)
+                return classify(rest[k + 1:], depth + 1, mentioned)
         return None
     if name in ("uv", "poetry", "pipx", "pipenv", "uvx"):
         j = 0
@@ -210,7 +211,7 @@ def classify(words, depth=0):
             j += 1
         j = skip_options(rest, j, {"--with", "--python", "-p", "--project", "--directory", "--env-file",
                                    "--group", "--extra", "--spec", "--from", "--index", "-w", "-e"})
-        return classify(rest[j:], depth + 1)
+        return classify(rest[j:], depth + 1, mentioned)
     if name in SHELLS:
         k = 0
         while k < len(rest):
@@ -263,20 +264,22 @@ def is_safe(args):
     return False
 
 
-def violates(command, depth=0):
+def violates(command, depth=0, mentioned=None):
     if depth > 6:
         return False
     cmds = []
     split(command, cmds)
+    if mentioned is None:
+        mentioned = any("ansible-playbook" in w for words in cmds for w in words)
     for words in cmds:
-        hit = classify(words)
+        hit = classify(words, 0, mentioned)
         if hit is None:
             continue
         kind, payload = hit
         if kind == "play":
             if not is_safe(payload):
                 return True
-        elif violates(payload, depth + 1):
+        elif violates(payload, depth + 1, mentioned):
             return True
     return False
 

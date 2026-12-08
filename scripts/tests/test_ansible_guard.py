@@ -72,6 +72,13 @@ BLOCK = [
     "su -c 'ansible-playbook site.yml' deploy",
     "su deploy -c 'ansible-playbook site.yml'",
     "su -l -c 'ansible-playbook a.yml --check; ansible-playbook b.yml'",
+    'A=ansible-playbook; sudo $A site.yml',
+    'A=ansible-playbook; env $A site.yml',
+    'A=ansible-playbook; timeout 60 $A site.yml',
+    'A=ansible-playbook; echo site.yml | xargs $A',
+    'A=ansible-playbook; find . -name site.yml -exec $A {} \\;',
+    'sudo $(which ansible-playbook) site.yml',
+    'A=ansible-playbook; $VENV/bin/$A site.yml',
 ]
 
 ALLOW = [
@@ -118,6 +125,11 @@ ALLOW = [
     'ls roles # ansible-playbook site.yml',
     'echo "ansible-playbook site.yml"',
     "echo 'run ansible-playbook site.yml later'",
+    'for p in playbooks/*.yml; do $LINTER "$p"; done',
+    'A=ansible-playbook; sudo $A site.yml --check',
+    'git commit -m "fix: guard ansible-playbook" && $HOME/bin/notify done',
+    'grep -rn ansible-playbook . && "$(git rev-parse --show-toplevel)"/scripts/lint.sh',
+    'rg ansible-playbook; ${CLAUDE_PLUGIN_ROOT}/hooks/x.sh',
     '',
 ]
 

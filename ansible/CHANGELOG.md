@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07
+
+### Fixed
+
+- `guard-playbook.sh` allowed a playbook run whose command word was a variable or substitution (`A=ansible-playbook; $A site.yml`, a `for` loop variable, `"${A}"`, `` `which ansible-playbook` ``), also behind wrappers (`sudo $A`, `xargs $A`, `find -exec $A`). When the command mentions `ansible-playbook` anywhere, such a command word is now treated as `ansible-playbook` and needs `--check`, `--syntax-check` or `--list-*`; unrelated variable commands and paths with a literal last part (`$HOME/bin/notify`) stay allowed. A name split across variables is still not detected.
+
 ## 2026-11-12
 
 ### Changed
