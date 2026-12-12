@@ -1,11 +1,18 @@
 {
-  "name": "sdlc",
-  "version": "0.1.0",
-  "description": "AI-native development standard for personal repositories: one skill that runs superpowers through intent, spec, plan, test and review with a human gate after each artifact, committed artifacts under docs/changes/, and hooks that lock a bug's failing test and keep IPs and secrets out of published artifacts",
   "author": {
-    "name": "Aleksandr Letunov",
-    "email": "flypatriotka@gmail.com"
+    "email": "flypatriotka@gmail.com",
+    "name": "Aleksandr Letunov"
   },
+  "description": "AI-native development standard for personal repositories: one skill that runs superpowers through intent, spec, plan, test and review with a human gate after each artifact, committed artifacts under docs/changes/, and hooks that lock a bug's failing test and keep IPs and secrets out of published artifacts",
+  "keywords": [
+    "sdlc",
+    "workflow",
+    "spec",
+    "plan",
+    "tdd",
+    "superpowers"
+  ],
   "license": "MIT",
-  "keywords": ["sdlc", "workflow", "spec", "plan", "tdd", "superpowers"]
+  "name": "sdlc",
+  "version": "0.1.0"
 }

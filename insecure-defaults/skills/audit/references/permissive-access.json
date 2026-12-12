@@ -1,6 +1,5 @@
 {
   "id": "permissive-access",
-  "title": "Over-broad access",
   "seeds": [
     "(Access-Control-Allow-Origin|allow_origins|AllowOrigins|AllowedOrigins|allowedOrigins|origins?|CORS_ALLOWED_ORIGINS|CORS_ORIGIN)[\"']?[[:space:]]*(:=|=|:|,)[[:space:]]*(\\[\\]string\\{|\\[)?[[:space:]]*[\"']\\*[\"']",
     "(mode|perm|permissions)[\"']?[[:space:]]*(:|=)[[:space:]]*[\"']?(0?(777|776|766|666)|a\\+w|o\\+w)",
@@ -17,5 +16,6 @@
     "\\$\\{\\{[[:space:]]*(github\\.event\\.|github\\.head_ref)",
     "secrets:[[:space:]]*inherit",
     "runs-on:[[:space:]]*\\[?[[:space:]]*self-hosted"
-  ]
+  ],
+  "title": "Over-broad access"
 }

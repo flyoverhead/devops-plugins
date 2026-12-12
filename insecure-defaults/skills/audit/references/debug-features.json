@@ -1,6 +1,5 @@
 {
   "id": "debug-features",
-  "title": "Debug surfaces left on",
   "seeds": [
     "(DEBUG|TRACE|debug|Debug)[A-Za-z0-9_]*[\"']?[[:space:]]*(:=|=|:)[[:space:]]*[\"']?(true|True|TRUE|1|yes|on)[\"']?([^A-Za-z0-9]|$)",
     "(getenv|environ\\.get|Getenv|env\\.get|envOr|getEnv)\\([[:space:]]*[\"'][A-Za-z0-9_]*(DEBUG|debug)[A-Za-z0-9_]*[\"'][[:space:]]*,[[:space:]]*[\"']?(true|True|1|yes|on)",
@@ -15,5 +14,6 @@
     "(^|[^$])\\{\\{[[:space:]]*[a-z0-9_.]*(password|secret|token|_key)[a-z0-9_.]*[[:space:]]*\\}\\}",
     "ACTIONS_(STEP|RUNNER)_DEBUG",
     "echo[^|>]*\\$\\{\\{[[:space:]]*secrets\\."
-  ]
+  ],
+  "title": "Debug surfaces left on"
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11
+
+### Fixed
+
+- `run-scans.sh` and `generate_suite.sh` feed `grep -q`/`-Eq` through a here-string instead of a pipe: under `pipefail` a pipe races SIGPIPE when grep exits on the first match (shellcheck SC2337). Matching is unchanged.
+
 ## 2026-11-11
 
 ### Added

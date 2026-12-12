@@ -60,7 +60,7 @@ done
 
 unsafe_path() {
   case "$1" in *[\"\'\`\$\\]*) return 0 ;; esac
-  printf '%s' "$1" | LC_ALL=C grep -q '[[:cntrl:]]'
+  LC_ALL=C grep -q '[[:cntrl:]]' <<<"$1"
 }
 
 validate_args() {
@@ -74,8 +74,8 @@ validate_args() {
   [ -d "$TARGET" ] || reject --target "no such directory: $TARGET"
   [ "$MODE" = run-all ] || [ "$MODE" = important-only ] || reject --mode "expected run-all or important-only, got '$MODE'"
   { [ -f "$RULESETS" ] && [ -r "$RULESETS" ]; } || reject --rulesets "cannot read '$RULESETS'"
-  printf '%s' "$JOBS" | grep -Eq '^[0-9]+$' && [ "$JOBS" -gt 0 ] || reject --jobs "expected a whole number above zero, got '$JOBS'"
-  printf '%s' "$MAX_BYTES" | grep -Eq '^[0-9]+$' || reject --max-target-bytes "expected plain digits (0 = unlimited), got '$MAX_BYTES'"
+  grep -Eq '^[0-9]+$' <<<"$JOBS" && [ "$JOBS" -gt 0 ] || reject --jobs "expected a whole number above zero, got '$JOBS'"
+  grep -Eq '^[0-9]+$' <<<"$MAX_BYTES" || reject --max-target-bytes "expected plain digits (0 = unlimited), got '$MAX_BYTES'"
   command -v jq >/dev/null 2>&1 || fail "jq not found on PATH"
 }
 validate_args
@@ -249,7 +249,7 @@ fi
 
 command -v semgrep >/dev/null 2>&1 || fail "semgrep not found on PATH; install a pinned version yourself, this script never installs it"
 version_text=$(semgrep --disable-version-check --version 2>&1)
-if printf '%s' "$version_text" | grep -q 'no trust anchor'; then
+if grep -q 'no trust anchor' <<<"$version_text"; then
   export SSL_CERT_FILE="${SEMGREP_FALLBACK_CA:-/etc/ssl/cert.pem}"
   printf '%s: no CA store in this sandbox; retrying with SSL_CERT_FILE=%s\n' "$ME" "$SSL_CERT_FILE" >&2
 fi

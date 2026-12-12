@@ -1,11 +1,16 @@
 {
-  "name": "golang",
-  "version": "1.0.1",
-  "description": "Go toolkit: version-aware idioms, concurrency fixes proven with the race detector, performance work backed by benchmarks and profiles, read-only code review, tests that match the repository, a GitHub-ready project scaffold and gopls LSP.",
   "author": {
-    "name": "Aleksandr Letunov",
-    "email": "flypatriotka@gmail.com"
+    "email": "flypatriotka@gmail.com",
+    "name": "Aleksandr Letunov"
   },
+  "description": "Go toolkit: version-aware idioms, concurrency fixes proven with the race detector, performance work backed by benchmarks and profiles, read-only code review, tests that match the repository, a GitHub-ready project scaffold and gopls LSP.",
+  "keywords": [
+    "go",
+    "golang",
+    "lsp",
+    "gopls"
+  ],
   "license": "MIT",
-  "keywords": ["go", "golang", "lsp", "gopls"]
+  "name": "golang",
+  "version": "1.0.1"
 }

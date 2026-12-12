@@ -28,7 +28,7 @@ for spec in ${REQUESTED[@]+"${REQUESTED[@]}"}; do
     */*) bad=0 ;;
     *) bad=1 ;;
   esac
-  if [ "$bad" = 1 ] || printf '%s' "${spec%%@*}" | grep -q '[^A-Za-z0-9_/-]'; then
+  if [ "$bad" = 1 ] || grep -q '[^A-Za-z0-9_/-]' <<<"${spec%%@*}"; then
     echo "generate_suite.sh: INSTALLED_THIRD_PARTY_PACKS holds '$spec', which is not <scope>/<name>[@version]" >&2
     exit 1
   fi

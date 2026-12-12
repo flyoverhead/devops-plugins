@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12
+
+### Fixed
+
+- `post_patch_validation.py` no longer rejects a non-ASCII `--finding-summary` (or other argument) as "bytes are not UTF-8" on Linux under a plain C locale with Python's UTF-8 mode off: arguments are re-read from their raw bytes as UTF-8. Bytes that are not UTF-8 are still refused.
+
 ## 2026-11-11
 
 ### Added

@@ -2,19 +2,33 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/format-go.sh\"", "timeout": 30, "statusMessage": "Formatting Go file with gofmt" },
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/vet-go.sh\"", "timeout": 60, "statusMessage": "Running go vet on the edited package" }
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/format-go.sh\"",
+            "statusMessage": "Formatting Go file with gofmt",
+            "timeout": 30,
+            "type": "command"
+          },
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/vet-go.sh\"",
+            "statusMessage": "Running go vet on the edited package",
+            "timeout": 60,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write"
       }
     ],
     "SessionStart": [
       {
-        "matcher": "",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"", "statusMessage": "Detecting Go environment" }
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "statusMessage": "Detecting Go environment",
+            "type": "command"
+          }
+        ],
+        "matcher": ""
       }
     ]
   }

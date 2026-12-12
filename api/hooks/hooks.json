@@ -2,18 +2,27 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
         "hooks": [
-          {"type": "command", "timeout": 60, "statusMessage": "Linting OpenAPI specification...", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/lint-openapi.sh\""}
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/lint-openapi.sh\"",
+            "statusMessage": "Linting OpenAPI specification...",
+            "timeout": 60,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write"
       }
     ],
     "SessionStart": [
       {
-        "matcher": "",
         "hooks": [
-          {"type": "command", "statusMessage": "Detecting API tooling...", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""}
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "statusMessage": "Detecting API tooling...",
+            "type": "command"
+          }
+        ],
+        "matcher": ""
       }
     ]
   }

@@ -1,17 +1,17 @@
 {
-  "name": "api",
-  "version": "1.0.1",
-  "description": "API design and review: OpenAPI 3.1 specs, REST and GraphQL patterns, OWASP API Security Top 10 review with Spectral and Redocly linting",
   "author": {
-    "name": "Aleksandr Letunov",
-    "email": "flypatriotka@gmail.com"
+    "email": "flypatriotka@gmail.com",
+    "name": "Aleksandr Letunov"
   },
-  "license": "MIT",
+  "description": "API design and review: OpenAPI 3.1 specs, REST and GraphQL patterns, OWASP API Security Top 10 review with Spectral and Redocly linting",
   "keywords": [
     "api",
     "openapi",
     "rest",
     "graphql",
     "security"
-  ]
+  ],
+  "license": "MIT",
+  "name": "api",
+  "version": "1.0.1"
 }
