@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Set a plugin's version in plugin.json and marketplace.json together."""
+"""Set a plugin's version in plugin.json, marketplace.json and a matching pyproject.toml together."""
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -28,6 +29,16 @@ def bump(root, plugin, version):
     entry['version'] = version
     dump(manifest_path, manifest)
     dump(market_path, market)
+    sync_pyproject(root / 'pyproject.toml', plugin, version)
+
+
+def sync_pyproject(path, plugin, version):
+    if not path.exists() or tomllib.loads(path.read_text()).get('project', {}).get('name') != plugin:
+        return
+    text = path.read_text()
+    project = re.search(r'^\[project\]\n(?:(?!^\[).*\n?)*', text, re.M)
+    section = re.sub(r'^version\s*=\s*"[^"]*"', f'version = "{version}"', project.group(0), count=1, flags=re.M)
+    path.write_text(text[:project.start()] + section + text[project.end():])
 
 
 if __name__ == '__main__':
