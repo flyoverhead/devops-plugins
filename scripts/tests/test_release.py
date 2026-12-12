@@ -32,6 +32,7 @@ class Repo:
         git(self.root, 'init', '-q', '-b', 'main')
         git(self.root, 'remote', 'add', 'origin', str(self.origin))
         self.plugins = {}
+        self.market = None
 
     def write(self, rel, text):
         path = self.root / rel
@@ -45,8 +46,22 @@ class Repo:
         self.write(f'{name}/skills/s/SKILL.md', f'{name} {version}\n')
         if changelog is not None:
             self.write(f'{name}/CHANGELOG.md', changelog)
-        self.write('.claude-plugin/marketplace.json', json.dumps({'plugins': [
-            {'name': n, 'source': f'./{n}', 'version': v} for n, v in self.plugins.items()]}))
+        self.write_market()
+
+    def remove(self, name):
+        del self.plugins[name]
+        git(self.root, 'rm', '-rq', name)
+        self.write_market()
+
+    def set_market(self, version):
+        self.market = version
+        self.write_market()
+
+    def write_market(self):
+        data = {'plugins': [{'name': n, 'source': f'./{n}', 'version': v} for n, v in self.plugins.items()]}
+        if self.market is not None:
+            data.update(name='devops', metadata={'version': self.market})
+        self.write('.claude-plugin/marketplace.json', json.dumps(data))
 
     def commit(self, date, push=True):
         git(self.root, 'add', '-A')
@@ -324,6 +339,271 @@ class TagPlanTest(unittest.TestCase):
         self.repo.commit('2026-03-01')
         with self.assertRaises(release.ReleaseError):
             release.plan_tags(self.repo.root, 'HEAD')
+
+
+def root_log(*sections):
+    """A root CHANGELOG with one `## date` section per (date, [plugin names])."""
+    body = ['# Changelog']
+    for date, names in sorted(sections, reverse=True):
+        named = ', '.join(f'`{n}`' for n in names) or 'the marketplace'
+        body.append(f'## {date}\n\n### Changed\n\n- {date}: {named}. — @me\n  **Action:** none')
+    return '\n\n'.join(body) + '\n'
+
+
+class MarketCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.plugin('other', '1.0.0', LOG_1)
+        self.repo.set_market('1.0.0')
+        self.repo.write('CHANGELOG.md', root_log(('2026-01-01', [])))
+        self.repo.commit('2026-01-01')
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def problems(self):
+        self.repo.commit('2026-02-01', push=False)
+        return release.check(self.repo.root, 'origin/main')
+
+    def release(self, market, *names):
+        self.repo.set_market(market)
+        self.repo.write('CHANGELOG.md', root_log(('2026-01-01', []), ('2026-02-01', list(names))))
+
+    def test_plugin_patch_with_market_patch_passes(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.release('1.0.1', 'demo')
+        self.assertEqual(self.problems(), [])
+
+    def test_plugin_minor_with_market_patch_fails_naming_the_minimum(self):
+        self.repo.plugin('demo', '1.1.0', LOG_2)
+        self.release('1.0.1', 'demo')
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn('minor', problems[0])
+        self.assertIn('1.1.0', problems[0])
+
+    def test_plugin_major_needs_market_major(self):
+        self.repo.plugin('demo', '2.0.0', LOG_2)
+        self.release('1.1.0', 'demo')
+        self.assertIn('2.0.0', ' '.join(self.problems()))
+
+    def test_new_plugin_needs_minor(self):
+        self.repo.plugin('extra', '0.1.0', LOG_1)
+        self.release('1.0.1', 'extra')
+        self.assertIn('1.1.0', ' '.join(self.problems()))
+
+    def test_new_plugin_with_minor_passes(self):
+        self.repo.plugin('extra', '0.1.0', LOG_1)
+        self.release('1.1.0', 'extra')
+        self.assertEqual(self.problems(), [])
+
+    def test_removed_plugin_needs_major(self):
+        self.repo.remove('other')
+        self.release('1.1.0', 'other')
+        self.assertIn('2.0.0', ' '.join(self.problems()))
+
+    def test_removed_plugin_with_major_passes(self):
+        self.repo.remove('other')
+        self.release('2.0.0', 'other')
+        self.assertEqual(self.problems(), [])
+
+    def test_plugin_bump_without_market_bump_fails(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.assertIn('1.0.1', ' '.join(self.problems()))
+
+    def test_market_bump_without_changelog_section_fails(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.repo.set_market('1.0.1')
+        self.assertIn('CHANGELOG.md', ' '.join(self.problems()))
+
+    def test_section_must_name_every_changed_plugin(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.repo.plugin('other', '1.0.1', LOG_2)
+        self.release('1.0.1', 'demo')
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn('`other`', problems[0])
+
+    def test_market_bump_alone_passes(self):
+        self.repo.write('scripts/tool.py', 'print(1)\n')
+        self.release('1.0.1')
+        self.assertEqual(self.problems(), [])
+
+    def test_lower_market_version_fails(self):
+        self.release('0.9.0')
+        self.assertIn('not above', ' '.join(self.problems()))
+
+    def test_removing_the_market_version_fails(self):
+        self.repo.set_market(None)
+        self.assertIn('removed', ' '.join(self.problems()))
+
+    def test_invalid_market_version_fails(self):
+        self.release('1.0')
+        self.assertIn('X.Y.Z', ' '.join(self.problems()))
+
+    def test_non_string_version_is_a_problem_not_a_crash(self):
+        self.release(1)
+        self.assertIn('X.Y.Z', ' '.join(self.problems()))
+
+    def test_name_must_be_in_a_new_entry_not_an_older_one_of_the_same_day(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.release('1.0.1', 'demo')
+        self.repo.commit('2026-02-01')
+        git(self.repo.root, 'switch', '-q', 'feature')
+        git(self.repo.root, 'reset', '-q', '--hard', 'origin/main')
+        self.repo.plugin('demo', '1.0.2', LOG_2.replace('### Fixed\n\n', '### Fixed\n\n- Again. — @me\n  **Action:** none\n', 1))
+        self.repo.plugin('other', '1.0.1', LOG_2)
+        self.repo.set_market('1.0.2')
+        log = (self.repo.root / 'CHANGELOG.md').read_text()
+        self.repo.write('CHANGELOG.md', log.replace('### Changed\n\n', '### Changed\n\n- Bump `other`. — @me\n  **Action:** none\n', 1))
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn('`demo`', problems[0])
+        self.assertNotIn('`other`', problems[0])
+
+    def test_invalid_version_on_base_fails(self):
+        self.repo.set_market('1.0')
+        self.repo.commit('2026-01-01')
+        git(self.repo.root, 'switch', '-q', 'feature')
+        git(self.repo.root, 'reset', '-q', '--hard', 'origin/main')
+        self.release('0.0.1')
+        self.assertIn('base', ' '.join(self.problems()))
+
+
+class MarketBootstrapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.commit('2026-01-01')
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.set_market('1.0.0')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def problems(self):
+        self.repo.commit('2026-02-01', push=False)
+        return release.check(self.repo.root, 'origin/main')
+
+    def test_bootstrap_with_changelog_passes(self):
+        self.repo.write('CHANGELOG.md', root_log(('2026-02-01', [])))
+        self.assertEqual(self.problems(), [])
+
+    def test_bootstrap_without_changelog_fails(self):
+        self.assertIn('CHANGELOG.md', ' '.join(self.problems()))
+
+    def test_bootstrap_with_plugin_changes_needs_no_names(self):
+        self.repo.plugin('demo', '1.1.0', LOG_2)
+        self.repo.plugin('extra', '0.1.0', LOG_1)
+        self.repo.write('CHANGELOG.md', root_log(('2026-02-01', [])))
+        self.assertEqual(self.problems(), [])
+
+    def test_top_level_version_is_the_marketplace_version(self):
+        data = json.loads((self.repo.root / '.claude-plugin/marketplace.json').read_text())
+        del data['metadata']
+        data['version'] = '1.0.0'
+        self.repo.write('.claude-plugin/marketplace.json', json.dumps(data))
+        self.assertIn('CHANGELOG.md', ' '.join(self.problems()))
+        self.assertEqual(release.market_at(self.repo.root, 'HEAD'), ('devops', '1.0.0'))
+
+
+class PluginModeGuardTest(unittest.TestCase):
+    """A root CHANGELOG.md alone must not switch a marketplace without a version to marketplace mode."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.write('CHANGELOG.md', root_log(('2026-01-01', [])))
+        self.repo.commit('2026-01-01')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_check_has_no_marketplace_lines(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.repo.commit('2026-02-01', push=False)
+        self.assertEqual(release.check(self.repo.root, 'origin/main'), [])
+
+    def test_tag_plans_plugin_tags_only(self):
+        self.assertEqual(todo(release.plan_tags(self.repo.root, 'HEAD')), [('demo--v1.0.0', 'new')])
+
+
+class MarketTagTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.plugin('vulnerability-triage-brocards', '1.0.0', LOG_1)
+        self.repo.set_market('1.0.0')
+        self.repo.write('CHANGELOG.md', root_log(('2026-01-01', [])))
+        self.first = self.repo.commit('2026-01-01')
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.repo.set_market('1.0.1')
+        self.repo.write('CHANGELOG.md', root_log(('2026-01-01', []), ('2026-02-01', ['demo'])))
+        self.second = self.repo.commit('2026-02-01')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def tag(self, name, commit, message='m'):
+        git(self.repo.root, 'tag', '-a', '--cleanup=verbatim', '-m', message, name, commit)
+
+    def test_plans_only_the_marketplace_tag(self):
+        plans = release.plan_tags(self.repo.root, 'HEAD')
+        self.assertEqual(todo(plans), [('v1.0.1', 'new')])
+        self.assertTrue(plans[0].message.startswith('devops 1.0.1\n\n'))
+        self.assertIn('## 2026-01-01', plans[0].notes)
+        self.assertIn('`demo`', plans[0].notes)
+
+    def test_notes_start_after_the_previous_marketplace_tag(self):
+        first = release.plan_tags(self.repo.root, self.first)[0]
+        self.tag('v1.0.0', self.first, first.message)
+        plans = release.plan_tags(self.repo.root, 'HEAD')
+        self.assertEqual(todo(plans), [('v1.0.1', 'new')])
+        self.assertIn('## 2026-02-01', plans[0].notes)
+        self.assertNotIn('## 2026-01-01', plans[0].notes)
+
+    def test_plugin_tags_starting_with_v_are_not_previous_tags(self):
+        self.tag('vulnerability-triage-brocards--v1.0.0', self.first)
+        plans = release.plan_tags(self.repo.root, 'HEAD')
+        self.assertEqual(todo(plans), [('v1.0.1', 'new')])
+        self.assertIn('## 2026-01-01', plans[0].notes)
+
+    def test_same_day_second_release_gets_only_the_new_entry(self):
+        self.tag('v1.0.1', self.second, release.plan_tags(self.repo.root, 'HEAD')[0].message)
+        self.repo.plugin('demo', '1.0.2', LOG_2)
+        self.repo.set_market('1.0.2')
+        log = (self.repo.root / 'CHANGELOG.md').read_text()
+        self.repo.write('CHANGELOG.md', log.replace('### Changed\n\n', '### Changed\n\n- Later `demo`. — @me\n  **Action:** none\n', 1))
+        self.repo.commit('2026-02-01')
+        plans = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new']
+        self.assertEqual([p.tag for p in plans], ['v1.0.2'])
+        self.assertIn('Later `demo`.', plans[0].notes)
+        self.assertNotIn('2026-02-01: `demo`.', plans[0].notes)
+        self.assertNotIn('## 2026-01-01', plans[0].notes)
+
+    def test_tag_on_origin_is_skipped(self):
+        self.tag('v1.0.1', self.second)
+        git(self.repo.root, 'push', '-q', 'origin', 'refs/tags/v1.0.1')
+        self.assertEqual(todo(release.plan_tags(self.repo.root, 'HEAD')), [])
+
+    def test_disagreeing_plugin_versions_are_refused(self):
+        self.repo.plugin('demo', '1.0.2', LOG_2, manifest_version='1.0.3')
+        self.repo.commit('2026-03-01')
+        with self.assertRaises(release.ReleaseError):
+            release.plan_tags(self.repo.root, 'HEAD')
+
+    def test_dry_run_cli_prints_the_marketplace_tag(self):
+        done = cli(self.repo.root, 'tag', '--dry-run')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('--- v1.0.1 at', done.stdout)
+        self.assertNotIn('--v', done.stdout.replace('--- v1.0.1', ''))
 
 
 if __name__ == '__main__':

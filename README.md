@@ -115,7 +115,7 @@ python3 scripts/lint_skills.py --require-claude   # skill frontmatter and struct
 claude plugin validate . && claude plugin validate ansible   # manifests, per plugin
 pre-commit run --all-files                  # yamllint, ansible-lint, terraform fmt, tflint, shellcheck
 python3 scripts/bump_plugin.py <plugin> <version>   # bump plugin.json and marketplace.json together
-python3 scripts/release.py check --base origin/main   # changed plugins are bumped and have a CHANGELOG entry
+python3 scripts/release.py check --base origin/main   # plugin and marketplace bumps with CHANGELOG entries
 ```
 
 Evals live in `<plugin>/evals/`. Run them by path; cases that write files need the write tools allowed, and ansible-lint may not be importable inside the eval sandbox:
@@ -129,27 +129,40 @@ Use `--runs 1 --case <name>` while developing.
 
 ### Releasing
 
-Every plugin version gets a signed, annotated tag `<plugin>--vX.Y.Z`, the format `claude plugin tag`
-uses and plugin dependency resolution reads. A pull request that changes a plugin's shipped files
-(anything but `tests/`, `evals/`, `README.md` and `CHANGELOG.md`) must bump that plugin with
-`scripts/bump_plugin.py` and add a dated `CHANGELOG.md` section; the `release-check` CI job
-enforces it.
+The marketplace is released as one unit: `metadata.version` in `.claude-plugin/marketplace.json`,
+a signed, annotated tag `vX.Y.Z` and a GitHub release, with notes from the root `CHANGELOG.md`.
+Plugins keep their own versions and CHANGELOGs but get no tags of their own.
+
+A pull request that changes a plugin's shipped files (anything but `tests/`, `evals/`, `README.md`
+and `CHANGELOG.md`) must:
+
+1. bump that plugin with `scripts/bump_plugin.py <plugin> <version>` and add a dated section to its
+   `CHANGELOG.md`;
+2. raise `metadata.version` at least as far as the plugin changes require: major for a removed
+   plugin or a plugin major bump, minor for an added plugin or a plugin minor bump, patch otherwise;
+3. add an entry to a dated section of the root `CHANGELOG.md` that names each added, removed or
+   re-versioned plugin in backticks; an entry already on `main` does not count.
+
+The `release-check` CI job enforces all three and prints the minimum marketplace version. A
+marketplace bump without plugin changes (scripts, CI) is allowed with a root CHANGELOG section.
 
 After the pull request merges, tag from an up-to-date `main`. Tags are signed with your GPG key, so
 CI never creates them:
 
 ```bash
 git switch main && git pull --ff-only
-python3 scripts/release.py tag --dry-run     # tags and notes it would create
-python3 scripts/release.py tag --push        # create and push them
+python3 scripts/release.py tag --dry-run              # tag and notes it would create
+python3 scripts/release.py tag --push --release       # create, push and publish the release
 ```
 
-A tag's message is the plugin's CHANGELOG sections on `origin/main` dated from its previous tag to
-the tagged commit's date; on the previous tag's day only the entries it did not already carry.
-Tags already on `origin` are skipped, and a tag left local by a failed push is pushed by the next
-`tag --push`, so a rerun is safe. `tag` always fetches `origin` first, `--dry-run` included.
-`--at <commit>` tags an older merged commit: that is how past versions were backfilled, and how to
-tag a version that was merged and then bumped again before anyone tagged it.
+A tag's message is `devops X.Y.Z` followed by the root CHANGELOG sections on `origin/main` dated from
+the previous `vX.Y.Z` tag to the tagged commit's date; on the previous tag's day only the entries it
+did not already carry. A tag already on `origin` is skipped, and a tag left local by a failed push
+is pushed by the next `tag --push`, so a rerun is safe. `tag` always fetches `origin` first,
+`--dry-run` included. `--at <commit>` tags an older merged commit.
+
+The per-plugin tags `<plugin>--vX.Y.Z` used before 1.0.0 were deleted. Claude Code reads such tags
+only to resolve version ranges in plugin `dependencies`, which no plugin here declares.
 
 ## Licence
 

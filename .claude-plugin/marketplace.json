@@ -1,6 +1,7 @@
 {
   "metadata": {
-    "description": "Personal DevOps plugins for Claude Code: Ansible, Terraform, Go, API design, security review and testing"
+    "description": "Personal DevOps plugins for Claude Code: Ansible, Terraform, Go, API design, security review and testing",
+    "version": "1.0.0"
   },
   "name": "devops",
   "owner": {
