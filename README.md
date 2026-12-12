@@ -115,6 +115,7 @@ python3 scripts/lint_skills.py --require-claude   # skill frontmatter and struct
 claude plugin validate . && claude plugin validate ansible   # manifests, per plugin
 pre-commit run --all-files                  # yamllint, ansible-lint, terraform fmt, tflint, shellcheck
 python3 scripts/bump_plugin.py <plugin> <version>   # bump plugin.json and marketplace.json together
+python3 scripts/release.py check --base origin/main   # changed plugins are bumped and have a CHANGELOG entry
 ```
 
 Evals live in `<plugin>/evals/`. Run them by path; cases that write files need the write tools allowed, and ansible-lint may not be importable inside the eval sandbox:
@@ -125,6 +126,30 @@ claude plugin eval ./ansible --runs 3 --trust-plugin --scaffold --threshold 0.8 
 ```
 
 Use `--runs 1 --case <name>` while developing.
+
+### Releasing
+
+Every plugin version gets a signed, annotated tag `<plugin>--vX.Y.Z`, the format `claude plugin tag`
+uses and plugin dependency resolution reads. A pull request that changes a plugin's shipped files
+(anything but `tests/`, `evals/`, `README.md` and `CHANGELOG.md`) must bump that plugin with
+`scripts/bump_plugin.py` and add a dated `CHANGELOG.md` section; the `release-check` CI job
+enforces it.
+
+After the pull request merges, tag from an up-to-date `main`. Tags are signed with your GPG key, so
+CI never creates them:
+
+```bash
+git switch main && git pull --ff-only
+python3 scripts/release.py tag --dry-run     # tags and notes it would create
+python3 scripts/release.py tag --push        # create and push them
+```
+
+A tag's message is the plugin's CHANGELOG sections on `origin/main` dated from its previous tag to
+the tagged commit's date; on the previous tag's day only the entries it did not already carry.
+Tags already on `origin` are skipped, and a tag left local by a failed push is pushed by the next
+`tag --push`, so a rerun is safe. `tag` always fetches `origin` first, `--dry-run` included.
+`--at <commit>` tags an older merged commit: that is how past versions were backfilled, and how to
+tag a version that was merged and then bumped again before anyone tagged it.
 
 ## Licence
 

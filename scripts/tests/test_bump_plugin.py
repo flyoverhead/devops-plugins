@@ -24,6 +24,54 @@ class BumpTest(unittest.TestCase):
             self.assertEqual(json.loads(market)['plugins'][0]['version'], '2.0.0')
             self.assertIn('\\u2014', market)
 
+    def test_bump_syncs_matching_pyproject_only(self):
+        for project, expected in (('demo', '2.0.0'), ('other', '1.0.0')):
+            with tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                (root / '.claude-plugin').mkdir()
+                (root / 'demo/.claude-plugin').mkdir(parents=True)
+                (root / '.claude-plugin/marketplace.json').write_text(
+                    '{"plugins": [{"name": "demo", "version": "1.0.0"}]}')
+                (root / 'demo/.claude-plugin/plugin.json').write_text('{"name": "demo", "version": "1.0.0"}')
+                (root / 'pyproject.toml').write_text(
+                    f'[project]\nname = "{project}"\nversion = "1.0.0"\n\n[tool.x]\nversion = "9.9.9"\n')
+                bump(root, 'demo', '2.0.0')
+                text = (root / 'pyproject.toml').read_text()
+                self.assertIn(f'name = "{project}"\nversion = "{expected}"\n', text, project)
+                self.assertIn('[tool.x]\nversion = "9.9.9"\n', text)
+
+    def make(self, root, pyproject=None):
+        (root / '.claude-plugin').mkdir()
+        (root / 'demo/.claude-plugin').mkdir(parents=True)
+        (root / '.claude-plugin/marketplace.json').write_text('{"plugins": [{"name": "demo", "version": "1.0.0"}]}')
+        (root / 'demo/.claude-plugin/plugin.json').write_text('{"name": "demo", "version": "1.0.0"}')
+        if pyproject is not None:
+            (root / 'pyproject.toml').write_text(pyproject)
+
+    def test_bump_pyproject_header_with_comment(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.make(root, '[project]  # metadata\nname = "demo"\nversion = "1.0.0"\n')
+            bump(root, 'demo', '1.1.0')
+            self.assertIn('version = "1.1.0"', (root / 'pyproject.toml').read_text())
+
+    def test_bump_pyproject_without_replaceable_version_exits(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.make(root, '[project]\nname = "demo"\ndynamic = ["version"]\n')
+            with self.assertRaises(SystemExit):
+                bump(root, 'demo', '1.1.0')
+
+    def test_bump_without_pyproject_needs_no_tomllib(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.make(root)
+            code = ('import sys; sys.modules["tomllib"] = None; sys.path.insert(0, sys.argv[1]); '
+                    'from bump_plugin import bump; from pathlib import Path; bump(Path(sys.argv[2]), "demo", "1.2.0")')
+            scripts = Path(__file__).resolve().parent.parent
+            done = subprocess.run([sys.executable, '-c', code, str(scripts), str(root)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_bump_unknown_plugin(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
