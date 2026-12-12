@@ -33,7 +33,7 @@ Claude Code plugin marketplace. Each plugin lives in its own top-level directory
 ## Rules
 
 - Semver bumps update `plugin.json` and `.claude-plugin/marketplace.json` together.
-- A change to a plugin's shipped files needs a version bump and a CHANGELOG section (`scripts/release.py check`). Release tags `<plugin>--vX.Y.Z` are signed and created by the maintainer with `scripts/release.py tag`, never by Claude or CI.
+- A change to a plugin's shipped files needs a plugin version bump and CHANGELOG section, plus a `metadata.version` bump in `.claude-plugin/marketplace.json` and a root `CHANGELOG.md` section naming the plugin (`scripts/release.py check`). Release tags are marketplace-wide `vX.Y.Z`, signed and created by the maintainer with `scripts/release.py tag --push --release`, never by Claude or CI; there are no per-plugin tags.
 - CHANGELOG sections are keyed by ISO date (`## 2026-11-02`), written in the same change.
 - Update the plugin README and docs with every behaviour change.
 - Run `python3 scripts/lint_skills.py` before committing.

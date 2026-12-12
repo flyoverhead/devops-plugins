@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Check plugin version bumps and create signed `<plugin>--vX.Y.Z` release tags.
+"""Check version bumps and create signed release tags.
 
   release.py check --base <ref>
   release.py tag [--at <ref>] [--dry-run] [--push] [--release]
 
-Plugins, sources and versions come from .claude-plugin/marketplace.json.
+Plugins, sources and versions come from .claude-plugin/marketplace.json. When it declares a
+marketplace version (metadata.version), releases are one `vX.Y.Z` tag for the marketplace with
+notes from the root CHANGELOG.md; otherwise every plugin gets its own `<plugin>--vX.Y.Z` tag.
 `tag` fetches origin (tags included) first, also with --dry-run.
 """
 import argparse
@@ -25,6 +27,8 @@ LINK = re.compile(r'\[([^\]]+)\]\([^)]*\)')
 SIGNATURE = '-----BEGIN'
 NOT_SHIPPED_DIRS = ('tests/', 'evals/')
 NOT_SHIPPED_FILES = ('README.md', 'CHANGELOG.md')
+ROOT_LOG = 'CHANGELOG.md'
+LEVELS = ('none', 'patch', 'minor', 'major')
 
 
 class ReleaseError(Exception):
@@ -58,7 +62,7 @@ def show(repo, ref, path):
 
 
 def semver(version):
-    match = SEMVER.match(version or '')
+    match = SEMVER.match(version) if isinstance(version, str) else None
     return tuple(map(int, match.groups())) if match else None
 
 
@@ -69,12 +73,22 @@ def load_json(text, where):
         raise ReleaseError(f'{where}: {error}') from None
 
 
-def plugins_at(repo, ref):
+def market_json(repo, ref):
     text = show(repo, ref, MARKET)
-    if text is None:
-        return {}
+    return {} if text is None else load_json(text, f'{ref}:{MARKET}')
+
+
+def market_at(repo, ref):
+    """(name, version) of the marketplace at `ref`; version is None in per-plugin mode."""
+    data = market_json(repo, ref)
+    meta = data.get('metadata')
+    version = meta.get('version') if isinstance(meta, dict) else None
+    return data.get('name'), version if version is not None else data.get('version')
+
+
+def plugins_at(repo, ref):
     plugins = {}
-    for entry in load_json(text, f'{ref}:{MARKET}').get('plugins', []):
+    for entry in market_json(repo, ref).get('plugins', []):
         source = entry.get('source')
         if isinstance(source, str) and source.startswith('./'):
             plugins[entry.get('name')] = (source[2:].rstrip('/'), entry.get('version'))
@@ -127,13 +141,80 @@ def commit_date(repo, ref):
     return git(repo, 'log', '-1', '--format=%cs', ref).stdout.strip()
 
 
+def fresh_sections(repo, merge_base, since, log):
+    """Sections of `log` at HEAD that are new or changed since `merge_base` and dated >= `since`."""
+    old_sections = sections(show(repo, merge_base, log))
+    return [text for date, text in sections(show(repo, 'HEAD', log)).items()
+            if date >= since and old_sections.get(date) != text]
+
+
+def version_changes(before, after):
+    """(bump level index, names of plugins added, removed or re-versioned)."""
+    level, names = 0, set()
+    for name in before.keys() | after.keys():
+        if name not in after:
+            level, _ = max(level, 3), names.add(name)
+        elif name not in before:
+            level, _ = max(level, 2), names.add(name)
+        elif before[name][1] != after[name][1]:
+            names.add(name)
+            old, new = semver(before[name][1]), semver(after[name][1])
+            if old and new:
+                part = next(i for i in range(3) if old[i] != new[i])
+                level = max(level, 3 - part)
+    return level, names
+
+
+def bumped(version, level):
+    major, minor, patch = version
+    return {3: (major + 1, 0, 0), 2: (major, minor + 1, 0), 1: (major, minor, patch + 1)}[level]
+
+
+def market_problems(repo, merge_base, since, before, after):
+    _, old = market_at(repo, merge_base)
+    _, new = market_at(repo, 'HEAD')
+    if old is None and new is None:
+        return []
+    if new is None:
+        return [f'marketplace: version {old} was removed from {MARKET}']
+    if semver(new) is None:
+        return [f'marketplace: version {new!r} is not X.Y.Z']
+    if old is not None and semver(old) is None:
+        return [f'marketplace: version {old!r} on the base is not X.Y.Z; fix it on main first']
+    problems = []
+    level, names = version_changes(before, after)
+    if old is not None and level:
+        minimum = bumped(semver(old), level)
+        if semver(new) < minimum:
+            problems.append(f'marketplace: plugin changes ({", ".join(sorted(names))}) need a {LEVELS[level]} '
+                            f'bump to at least {".".join(map(str, minimum))}; {MARKET} has {new}')
+    if new == old:
+        return problems
+    if old is not None and semver(new) <= semver(old):
+        problems.append(f'marketplace: version {new} is not above {old}')
+    fresh = fresh_sections(repo, merge_base, since, ROOT_LOG)
+    if not fresh:
+        problems.append(f'marketplace: version changed but {ROOT_LOG} has no new or extended section '
+                        f'dated on or after {since}')
+    elif old is not None:
+        released = {' '.join(entry.split()) for section in sections(show(repo, merge_base, ROOT_LOG)).values()
+                    for _, entry in entries(section)}
+        text = '\n'.join(entry for section in fresh for _, entry in entries(section)
+                         if ' '.join(entry.split()) not in released)
+        missing = [f'`{name}`' for name in sorted(names) if f'`{name}`' not in text]
+        if missing:
+            problems.append(f'marketplace: no new {ROOT_LOG} entry names {", ".join(missing)}')
+    return problems
+
+
 def check(repo, base):
     """Return one line per problem; an empty list means the change may merge."""
     merge_base = git(repo, 'merge-base', base, 'HEAD').stdout.strip()
     since = commit_date(repo, merge_base)
     before = plugins_at(repo, merge_base)
+    after = plugins_at(repo, 'HEAD')
     problems = []
-    for name, (source, version) in plugins_at(repo, 'HEAD').items():
+    for name, (source, version) in after.items():
         found = version_problems(repo, 'HEAD', name, source, version)
         problems += found
         if found and not NAME.match(name or ''):
@@ -148,13 +229,10 @@ def check(repo, base):
                 problems.append(f'{name}: shipped files changed but version {version} is not above {old}; '
                                 f'run scripts/bump_plugin.py {name} <version>')
         log = changelog_path(repo, 'HEAD', source)
-        old_sections = sections(show(repo, merge_base, log))
-        fresh = [date for date, text in sections(show(repo, 'HEAD', log)).items()
-                 if date >= since and old_sections.get(date) != text]
-        if not fresh:
+        if not fresh_sections(repo, merge_base, since, log):
             problems.append(f'{name}: shipped files changed but {log} has no new or extended section '
                             f'dated on or after {since}')
-    return problems
+    return problems + market_problems(repo, merge_base, since, before, after)
 
 
 def entries(section):
@@ -206,12 +284,12 @@ def select_notes(changelog, after, until, released=''):
     return '\n\n'.join(picked)
 
 
-def previous_tag(repo, name, version, ref, existing):
+def previous_tag(repo, prefix, version, ref, existing):
     candidates = []
     for tag in existing:
-        if not tag.startswith(f'{name}--v'):
+        if not tag.startswith(prefix):
             continue
-        tag_version = semver(tag[len(name) + 3:])
+        tag_version = semver(tag[len(prefix):])
         if tag_version is None or tag_version >= semver(version):
             continue
         if git(repo, 'merge-base', '--is-ancestor', tag, ref, check=False).returncode == 0:
@@ -230,7 +308,10 @@ def remote_tags(repo):
 
 
 def plan_tags(repo, ref):
-    """One Plan per plugin at `ref`: state `exists` (on origin), `unpushed` (local only) or `new`."""
+    """One Plan per release at `ref`: state `exists` (on origin), `unpushed` (local only) or `new`.
+
+    The marketplace tag when the marketplace has a version, otherwise one per plugin.
+    """
     repo = Path(repo)
     git(repo, 'fetch', '-q', '--tags', 'origin')
     commit = git(repo, 'rev-parse', '--verify', f'{ref}^{{commit}}').stdout.strip()
@@ -239,18 +320,27 @@ def plan_tags(repo, ref):
     until = commit_date(repo, commit)
     local = set(git(repo, 'tag', '--list').stdout.split())
     remote = remote_tags(repo)
-    plans = []
-    for name, (source, version) in plugins_at(repo, commit).items():
+    plugins = plugins_at(repo, commit)
+    for name, (source, version) in plugins.items():
         # pyproject is not part of the plugin release contract and lags on old commits
         problems = version_problems(repo, commit, name, source, version, pyproject=False)
         if problems:
             raise ReleaseError('; '.join(problems))
-        tag = f'{name}--v{version}'
+    market_name, market_version = market_at(repo, commit)
+    if market_version is not None:
+        if semver(market_version) is None:
+            raise ReleaseError(f'marketplace version {market_version!r} is not X.Y.Z')
+        releases = [(market_name or 'marketplace', market_version, 'v', ROOT_LOG)]
+    else:
+        releases = [(name, version, f'{name}--v', changelog_path(repo, MAIN, source))
+                    for name, (source, version) in plugins.items()]
+    plans = []
+    for name, version, prefix, log in releases:
+        tag = f'{prefix}{version}'
         if tag in remote or tag in local:
             plans.append(Plan(name, version, tag, commit, '', 'exists' if tag in remote else 'unpushed'))
             continue
-        log = changelog_path(repo, MAIN, source)
-        previous = previous_tag(repo, name, version, commit, local)
+        previous = previous_tag(repo, prefix, version, commit, local)
         after = commit_date(repo, previous) if previous else None
         released = tag_message(repo, previous) if previous else ''
         notes = select_notes(show(repo, MAIN, log) or '', after, until, released)
@@ -287,9 +377,9 @@ def create(repo, plan, push, release):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    check_cmd = sub.add_parser('check', help='fail when a changed plugin lacks a version bump or CHANGELOG entry')
+    check_cmd = sub.add_parser('check', help='fail when a change lacks a version bump or CHANGELOG entry')
     check_cmd.add_argument('--base', required=True)
-    tag_cmd = sub.add_parser('tag', help='create signed tags for untagged plugin versions')
+    tag_cmd = sub.add_parser('tag', help='create signed tags for untagged versions')
     tag_cmd.add_argument('--at', default='HEAD')
     tag_cmd.add_argument('--dry-run', action='store_true')
     tag_cmd.add_argument('--push', action='store_true')
