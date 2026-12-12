@@ -1298,7 +1298,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    words = sys.argv[1:] if argv is None else list(argv)
+    if argv is None:
+        # A C locale with UTF-8 mode off decodes argv as ASCII on Linux; recover the bytes
+        words = [os.fsencode(w).decode("utf-8", "surrogateescape") for w in sys.argv[1:]]
+    else:
+        words = list(argv)
     if not words:
         sys.stderr.write(USAGE)
         return BAD_INPUT

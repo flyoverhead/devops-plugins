@@ -1,6 +1,5 @@
 {
   "id": "fail-open-security",
-  "title": "Checks that fail open",
   "seeds": [
     "(AUTH|VERIFY|CSRF|auth|verify|csrf|Auth|Verify|Csrf)[A-Za-z0-9_]*[\"']?[[:space:]]*(:=|=|:)[[:space:]]*[\"']?(false|False|FALSE|no|off|0)[\"']?([^A-Za-z0-9]|$)",
     "verify[[:space:]]*=[[:space:]]*False",
@@ -14,5 +13,6 @@
     "\\|\\|[[:space:]]*true([[:space:]]|$|\")",
     "NODE_TLS_REJECT_UNAUTHORIZED[\"']?[[:space:]]*[=:][[:space:]]*[\"']?0",
     "if:[[:space:]]*(\\$\\{\\{[[:space:]]*)?always\\(\\)"
-  ]
+  ],
+  "title": "Checks that fail open"
 }

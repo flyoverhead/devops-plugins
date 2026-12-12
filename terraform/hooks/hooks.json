@@ -2,27 +2,45 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/format-tf.sh\"", "timeout": 30, "statusMessage": "Formatting Terraform file..." },
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/validate-tf.sh\"", "timeout": 60, "statusMessage": "Validating Terraform module..." }
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/format-tf.sh\"",
+            "statusMessage": "Formatting Terraform file...",
+            "timeout": 30,
+            "type": "command"
+          },
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/validate-tf.sh\"",
+            "statusMessage": "Validating Terraform module...",
+            "timeout": 60,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write"
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard-tf.sh\"", "timeout": 5 }
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard-tf.sh\"",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
       }
     ],
     "SessionStart": [
       {
-        "matcher": "",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"", "statusMessage": "Detecting Terraform version..." }
-        ]
+          {
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "statusMessage": "Detecting Terraform version...",
+            "type": "command"
+          }
+        ],
+        "matcher": ""
       }
     ]
   }

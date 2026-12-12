@@ -1,17 +1,17 @@
 {
-  "name": "ansible",
-  "version": "1.0.3",
-  "description": "Ansible toolkit: role creator in the classic upstream layout (install/configure/service, meta/argument_specs.yml, sentence-case names, true/false, FQCN, ansible-lint production profile), role checker and molecule scaffolder, plus a guard on real ansible-playbook runs",
   "author": {
-    "name": "Aleksandr Letunov",
-    "email": "flypatriotka@gmail.com"
+    "email": "flypatriotka@gmail.com",
+    "name": "Aleksandr Letunov"
   },
-  "license": "MIT",
+  "description": "Ansible toolkit: role creator in the classic upstream layout (install/configure/service, meta/argument_specs.yml, sentence-case names, true/false, FQCN, ansible-lint production profile), role checker and molecule scaffolder, plus a guard on real ansible-playbook runs",
   "keywords": [
     "ansible",
     "configuration-management",
     "ansible-lint",
     "molecule",
     "automation"
-  ]
+  ],
+  "license": "MIT",
+  "name": "ansible",
+  "version": "1.0.3"
 }

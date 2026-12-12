@@ -146,7 +146,7 @@ def test_manifest_matches_marketplace():
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     entry = next(p for p in json.loads(MARKET.read_text())["plugins"]
                  if p["name"] == "post-patch-validation")
-    assert manifest["version"] == entry["version"] == "1.0.0"
+    assert manifest["version"] == entry["version"] == "1.0.1"
     assert manifest["license"] == entry["license"] == "MIT"
     assert manifest["author"] == entry["author"] == {"name": "Aleksandr Letunov",
                                                      "email": "flypatriotka@gmail.com"}

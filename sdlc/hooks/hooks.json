@@ -2,16 +2,24 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/test-lock.py\"", "timeout": 10 }
-        ]
+          {
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/test-lock.py\"",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit"
       },
       {
-        "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/artifact-scrub.py\"", "timeout": 15 }
-        ]
+          {
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/artifact-scrub.py\"",
+            "timeout": 15,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
       }
     ]
   }

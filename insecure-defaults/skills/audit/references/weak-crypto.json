@@ -1,6 +1,5 @@
 {
   "id": "weak-crypto",
-  "title": "Broken or misused crypto",
   "seeds": [
     "(hashlib\\.)?(md5|sha1|MD5|SHA1)\\(",
     "(^|[^A-Za-z0-9_])(DES|DESede|TripleDES|3DES|RC2|RC4|ARC4|Blowfish|MODE_ECB|ECB|PKCS1v15|PKCS1_v1_5)([^A-Za-z0-9]|$)",
@@ -11,5 +10,6 @@
     "(Math\\.random|random\\.(random|randint|choice|choices|getrandbits)|rand\\.(Intn|Int63|Read)|\\$RANDOM)[^;]*([Tt]oken|[Ss]ecret|[Pp]assword|[Nn]once|[Ss]alt|[Ss]ession|[Oo]tp)",
     "((md5|sha1)\\.(Sum|New)|rc4\\.NewCipher|des\\.New(TripleDES)?Cipher)\\(",
     "\"math/rand(/v2)?\""
-  ]
+  ],
+  "title": "Broken or misused crypto"
 }
