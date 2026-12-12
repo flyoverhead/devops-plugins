@@ -3,7 +3,6 @@
 import json
 import re
 import sys
-import tomllib
 from pathlib import Path
 
 
@@ -33,11 +32,17 @@ def bump(root, plugin, version):
 
 
 def sync_pyproject(path, plugin, version):
-    if not path.exists() or tomllib.loads(path.read_text()).get('project', {}).get('name') != plugin:
+    if not path.exists():
+        return
+    import tomllib
+    if tomllib.loads(path.read_text()).get('project', {}).get('name') != plugin:
         return
     text = path.read_text()
-    project = re.search(r'^\[project\]\n(?:(?!^\[).*\n?)*', text, re.M)
-    section = re.sub(r'^version\s*=\s*"[^"]*"', f'version = "{version}"', project.group(0), count=1, flags=re.M)
+    project = re.search(r'^\[project\][ \t]*(?:#.*)?\n(?:(?!^\[).*\n?)*', text, re.M)
+    section, count = re.subn(r'^version\s*=\s*"[^"]*"', f'version = "{version}"',
+                             project.group(0) if project else '', count=1, flags=re.M)
+    if not count:
+        sys.exit(f'{path}: no `version = "..."` line in [project] to set to {version}')
     path.write_text(text[:project.start()] + section + text[project.end():])
 
 

@@ -144,9 +144,12 @@ python3 scripts/release.py tag --dry-run     # tags and notes it would create
 python3 scripts/release.py tag --push        # create and push them
 ```
 
-A tag's message is the plugin's CHANGELOG sections dated after its previous tag, up to the tagged
-commit's date. Existing tags are skipped, so a rerun is safe. `--at <commit>` tags an older merged
-commit, which is how past versions were backfilled.
+A tag's message is the plugin's CHANGELOG sections on `origin/main` dated from its previous tag to
+the tagged commit's date; on the previous tag's day only the entries it did not already carry.
+Tags already on `origin` are skipped, and a tag left local by a failed push is pushed by the next
+`tag --push`, so a rerun is safe. `tag` always fetches `origin` first, `--dry-run` included.
+`--at <commit>` tags an older merged commit: that is how past versions were backfilled, and how to
+tag a version that was merged and then bumped again before anyone tagged it.
 
 ## Licence
 

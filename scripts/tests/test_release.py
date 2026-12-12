@@ -56,6 +56,18 @@ class Repo:
         return git(self.root, 'rev-parse', 'HEAD')
 
 
+def cli(repo, *args):
+    script = Path(release.__file__)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_CONFIG_')}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    return subprocess.run([sys.executable, str(script), *args], cwd=repo, env=env,
+                          capture_output=True, text=True)
+
+
+def todo(plans):
+    return [(p.tag, p.state) for p in plans if p.state != 'exists']
+
+
 LOG_1 = '# Changelog\n\n## 2026-01-01\n\n### Added\n\n- First. — @me\n  **Action:** none\n'
 LOG_2 = ('# Changelog\n\n## 2026-02-01\n\n### Fixed\n\n- See [the docs](https://x.example/d). — @me\n'
          '  **Action:** none\n\n' + LOG_1.split('\n\n', 1)[1])
@@ -120,6 +132,94 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
 
 
+class CheckEdgeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.commit('2026-01-10')
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def problems(self):
+        self.repo.commit('2026-02-01', push=False)
+        return release.check(self.repo.root, 'origin/main')
+
+    def test_editing_only_an_older_section_is_not_an_entry(self):
+        self.repo.plugin('demo', '1.0.1', LOG_1.replace('First.', 'First, fixed typo.'))
+        self.assertTrue(any('dated on or after 2026-01-10' in p for p in self.problems()))
+
+    def test_extending_the_merge_base_day_counts(self):
+        same_day = LOG_1.replace('## 2026-01-01', '## 2026-01-10')
+        self.repo.write('demo/CHANGELOG.md', same_day)
+        self.repo.commit('2026-01-10')
+        git(self.repo.root, 'push', '-q', 'origin', 'HEAD:main')
+        self.repo.plugin('demo', '1.0.1', same_day.replace('- First.', '- Second. — @me\n  **Action:** none\n- First.'))
+        self.assertEqual(self.problems(), [])
+
+    def test_moving_a_shipped_file_into_tests_needs_a_bump(self):
+        (self.repo.root / 'demo/tests').mkdir()
+        git(self.repo.root, 'mv', 'demo/skills/s/SKILL.md', 'demo/tests/SKILL.md')
+        self.assertTrue(any('version' in p for p in self.problems()))
+
+    def test_paths_with_spaces_are_shipped_files(self):
+        self.repo.write('demo/skills/s/my notes.md', 'x\n')
+        self.assertTrue(any('version' in p for p in self.problems()))
+
+    def test_bad_plugin_name_is_reported(self):
+        self.repo.write('.claude-plugin/marketplace.json', json.dumps({'plugins': [
+            {'name': '-x', 'source': './demo', 'version': '1.0.0'}]}))
+        self.assertTrue(any('name' in p for p in self.problems()))
+
+    def test_non_relative_source_is_ignored(self):
+        self.repo.write('.claude-plugin/marketplace.json', json.dumps({'plugins': [
+            {'name': 'demo', 'source': './demo', 'version': '1.0.0'},
+            {'name': 'ext', 'source': {'source': 'github', 'repo': 'o/r'}, 'version': '9.9.9'}]}))
+        self.assertEqual(self.problems(), [])
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.commit('2026-01-01')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_check_failure_exits_1_with_fail_lines(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.write('demo/skills/s/SKILL.md', 'changed\n')
+        self.repo.commit('2026-02-01', push=False)
+        done = cli(self.repo.root, 'check', '--base', 'origin/main')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('FAIL demo:', done.stdout)
+
+    def test_release_without_push_is_refused(self):
+        done = cli(self.repo.root, 'tag', '--release')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('--release needs --push', done.stderr)
+
+    def test_malformed_marketplace_is_a_fail_line_not_a_traceback(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.write('.claude-plugin/marketplace.json', '{not json')
+        self.repo.commit('2026-02-01', push=False)
+        done = cli(self.repo.root, 'check', '--base', 'origin/main')
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn('Traceback', done.stderr)
+        self.assertIn('FAIL', done.stdout + done.stderr)
+
+    def test_dry_run_reports_existing_tags(self):
+        git(self.repo.root, 'tag', '-a', '-m', 'demo 1.0.0', 'demo--v1.0.0')
+        git(self.repo.root, 'push', '-q', 'origin', 'refs/tags/demo--v1.0.0')
+        done = cli(self.repo.root, 'tag', '--dry-run')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('skip demo--v1.0.0 (exists)', done.stdout)
+
+
 class NotesTest(unittest.TestCase):
     def test_first_tag_takes_every_section_up_to_the_commit(self):
         notes = release.select_notes(LOG_2, after=None, until='2026-01-31')
@@ -127,7 +227,8 @@ class NotesTest(unittest.TestCase):
         self.assertNotIn('2026-02-01', notes)
 
     def test_later_tag_takes_only_sections_after_the_previous_tag(self):
-        notes = release.select_notes(LOG_2, after='2026-01-01', until='2026-02-01')
+        released = release.sections(LOG_1)['2026-01-01']
+        notes = release.select_notes(LOG_2, after='2026-01-01', until='2026-02-01', released=released)
         self.assertIn('## 2026-02-01', notes)
         self.assertIn('### Fixed', notes)
         self.assertIn('**Action:** none', notes)
@@ -151,31 +252,64 @@ class TagPlanTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def release_at(self, commit):
+        """Tag the way release.py does, unsigned."""
+        for plan in release.plan_tags(self.repo.root, commit):
+            if plan.state == 'new':
+                git(self.repo.root, 'tag', '-a', '--cleanup=verbatim', '-m', plan.message, plan.tag, commit)
+
     def test_lists_only_untagged_versions_with_their_notes(self):
-        git(self.repo.root, 'tag', 'demo--v1.0.0', self.first)
-        plans = release.plan_tags(self.repo.root, 'HEAD')
-        self.assertEqual([p.tag for p in plans], ['demo--v1.0.1'])
+        self.release_at(self.first)
+        plans = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new']
+        self.assertEqual(todo(plans), [('demo--v1.0.1', 'new')])
         self.assertIn('## 2026-02-01', plans[0].notes)
         self.assertNotIn('## 2026-01-01', plans[0].notes)
         self.assertTrue(plans[0].message.startswith('demo 1.0.1\n\n'))
 
     def test_backfill_at_an_older_commit(self):
         plans = release.plan_tags(self.repo.root, self.first)
-        self.assertEqual([p.tag for p in plans], ['demo--v1.0.0'])
+        self.assertEqual(todo(plans), [('demo--v1.0.0', 'new')])
         self.assertNotIn('2026-02-01', plans[0].notes)
 
     def test_already_tagged_on_origin_is_skipped(self):
         git(self.repo.root, 'tag', 'demo--v1.0.1', self.second)
         git(self.repo.root, 'push', '-q', 'origin', 'refs/tags/demo--v1.0.1')
         git(self.repo.root, 'tag', '-d', 'demo--v1.0.1')
-        self.assertEqual(release.plan_tags(self.repo.root, 'HEAD'), [])
+        self.assertEqual(todo(release.plan_tags(self.repo.root, 'HEAD')), [])
 
     def test_stale_pyproject_does_not_block_tagging(self):
         self.repo.write('pyproject.toml', '[project]\nname = "demo"\nversion = "0.0.1"\n')
         self.repo.plugin('demo', '1.0.2', LOG_2.replace('2026-02-01', '2026-03-01'))
         self.repo.commit('2026-03-01')
         git(self.repo.root, 'tag', 'demo--v1.0.1', self.second)
-        self.assertEqual([p.tag for p in release.plan_tags(self.repo.root, 'HEAD')], ['demo--v1.0.2'])
+        self.assertEqual(todo(release.plan_tags(self.repo.root, 'HEAD')), [('demo--v1.0.2', 'new')])
+
+    def test_local_only_tag_is_reported_for_push(self):
+        git(self.repo.root, 'tag', '-a', '-m', 'demo 1.0.0', 'demo--v1.0.0', self.first)
+        git(self.repo.root, 'push', '-q', 'origin', 'refs/tags/demo--v1.0.0')
+        git(self.repo.root, 'tag', '-a', '-m', 'demo 1.0.1', 'demo--v1.0.1', self.second)
+        self.assertEqual(todo(release.plan_tags(self.repo.root, 'HEAD')), [('demo--v1.0.1', 'unpushed')])
+
+    def test_same_day_second_release_gets_only_the_new_entry(self):
+        git(self.repo.root, 'tag', '-a', '-m', 'demo 1.0.0', 'demo--v1.0.0', self.first)
+        first_release = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new'][0]
+        git(self.repo.root, 'tag', '-a', '--cleanup=verbatim', '-m', first_release.message, 'demo--v1.0.1', self.second)
+        extended = LOG_2.replace('### Fixed\n\n', '### Fixed\n\n- Third. — @me\n  **Action:** none\n', 1)
+        self.repo.plugin('demo', '1.0.2', extended)
+        self.repo.commit('2026-02-01')
+        plans = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new']
+        self.assertEqual([p.tag for p in plans], ['demo--v1.0.2'])
+        self.assertIn('## 2026-02-01', plans[0].notes)
+        self.assertIn('### Fixed', plans[0].notes)
+        self.assertIn('Third.', plans[0].notes)
+        self.assertNotIn('See the docs.', plans[0].notes)
+
+    def test_notes_come_from_origin_main_not_the_working_tree(self):
+        git(self.repo.root, 'tag', '-a', '-m', 'demo 1.0.0', 'demo--v1.0.0', self.first)
+        self.repo.write('demo/CHANGELOG.md', LOG_2.replace('See', 'UNCOMMITTED'))
+        plans = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new']
+        self.assertNotIn('UNCOMMITTED', plans[0].notes)
+        self.assertIn('See the docs.', plans[0].notes)
 
     def test_unmerged_ref_is_refused(self):
         self.repo.write('demo/skills/s/SKILL.md', 'local only\n')
@@ -184,9 +318,10 @@ class TagPlanTest(unittest.TestCase):
             release.plan_tags(self.repo.root, 'HEAD')
 
     def test_version_without_changelog_section_is_refused(self):
+        self.release_at(self.first)
+        self.release_at(self.second)
         self.repo.plugin('demo', '1.0.2')
         self.repo.commit('2026-03-01')
-        git(self.repo.root, 'tag', 'demo--v1.0.1', self.second)
         with self.assertRaises(release.ReleaseError):
             release.plan_tags(self.repo.root, 'HEAD')
 

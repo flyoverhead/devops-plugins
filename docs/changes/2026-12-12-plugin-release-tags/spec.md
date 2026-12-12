@@ -30,31 +30,38 @@ Rejected:
 plugin in the marketplace at `HEAD`:
 1. `plugin.json` `version` equals the marketplace entry `version`. When a root `pyproject.toml`
    has `name = "<plugin>"`, its `version` matches as well.
-2. *Shipped files* changed between `merge-base(<ref>, HEAD)` and `HEAD`: anything under the
+2. *Shipped files* (listed with `--no-renames -z`, so a move into `tests/` still counts) changed between `merge-base(<ref>, HEAD)` and `HEAD`: anything under the
    plugin's `source` directory except `tests/`, `evals/`, `README.md` and `CHANGELOG.md`. When
    they did:
    - The version must be a higher semver than the plugin's version at the merge base. A plugin
      that is new at `HEAD` is exempt.
-   - The plugin's CHANGELOG must differ from the merge base.
+   - The plugin's CHANGELOG must have a `## YYYY-MM-DD` section that is new or changed since the
+     merge base and dated on or after the merge base's commit date. Editing only an older section
+     does not count.
    - The CHANGELOG is `<source>/CHANGELOG.md` when it exists, otherwise the root `CHANGELOG.md`.
 
 **`scripts/release.py tag [--at <ref>] [--dry-run] [--push] [--release]`**: for each plugin at
 `<ref>` (default `HEAD`):
-- Tag name `<name>--v<version>`. A tag that already exists locally or on `origin` is skipped and
-  reported.
+- Tag name `<name>--v<version>`, where the name must match `^[a-z0-9][a-z0-9-]*$`. A tag already
+  on `origin` is skipped and reported (`skip <tag> (exists)`). A tag that exists only locally,
+  for example after a failed push, is pushed by `--push` and reported as local-only otherwise.
 - `<ref>` must be an ancestor of `origin/main` after `git fetch`, so only merged commits get
   tagged.
-- Notes come from the **working tree's** CHANGELOG: every `## YYYY-MM-DD` section dated after the
-  plugin's previous tag commit (if it has one) and on or before the commit date of `<ref>`. Notes
-  come from the current CHANGELOG, not the one at `<ref>`, so that backfilling commits that
-  predate a CHANGELOG still gets text, and so that date corrections apply. Category headings and
-  `**Action:**` lines are kept, and Markdown links are reduced to their text.
+- Notes come from the CHANGELOG at **`origin/main`**, after the fetch: every `## YYYY-MM-DD`
+  section dated from the plugin's previous tag commit date (inclusive) to the commit date of
+  `<ref>`. On the previous tag's own day, only entries not already in that tag's message are
+  kept, so a second release on the same day gets just its new entries. Notes come from the
+  current `origin/main` CHANGELOG, not the one at `<ref>`, so that backfilling commits that
+  predate a CHANGELOG still gets text, so that date corrections apply, and so that nothing
+  uncommitted or unmerged ends up in a signed tag. Category headings and `**Action:**` lines are
+  kept, and Markdown links are reduced to their text.
 - The previous tag is the highest-semver `<name>--v*` tag whose commit is an ancestor of `<ref>`.
 - The command is `git tag -s --cleanup=verbatim -F <notes> <tag> <ref>`, with the message
   `<name> <version>`, a blank line, then the sections.
 - `--push` pushes each new tag to `origin`. `--release` also runs
   `gh release create <tag> --verify-tag --title "<name> <version>" --notes-file <notes>`.
-- `--dry-run` prints the tags and notes and changes nothing.
+- `--dry-run` prints the tags and notes and creates nothing. Like every `tag` run, it first runs
+  `git fetch --tags origin`, so it needs the network.
 - Exit 1 when a plugin needs a tag but no CHANGELOG section falls in its window, or when the
   versions disagree.
 
@@ -87,9 +94,11 @@ plugin in the marketplace at `HEAD`:
 - **Failure modes:**
   - GPG unavailable: `git tag -s` fails, the script stops, and the tags made before it stay. A
     rerun continues, because existing tags are skipped.
-  - Push rejected: reported. The local tag stays for a retry.
-  - No `gh`: `--release` fails after the push. A rerun skips the existing tag and does not create
-    the release, so to recover, run `gh release create` by hand. This is documented.
+  - Push rejected: reported. The local tag stays, and a rerun with `--push` pushes it.
+  - No `gh`, or `gh` fails: the tag is already pushed. The script stops with a `FAIL` line naming
+    the `gh release create <tag> --verify-tag` command to run by hand.
+  - Malformed `marketplace.json`, `plugin.json` or `pyproject.toml`: a `FAIL` line, not a
+    traceback. Temporary files are removed on every path.
 - **`check` never needs a network or GPG.** It reads only git objects.
 
 ## Rollback
