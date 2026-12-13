@@ -40,6 +40,51 @@ class BumpTest(unittest.TestCase):
                 self.assertIn(f'name = "{project}"\nversion = "{expected}"\n', text, project)
                 self.assertIn('[tool.x]\nversion = "9.9.9"\n', text)
 
+    def market_with(self, root, plugins, version):
+        (root / '.claude-plugin').mkdir()
+        data = {'plugins': [{'name': n, 'source': f'./{n}', 'version': '1.0.0'} for n in plugins]}
+        if version:
+            data['metadata'] = {'version': version}
+        (root / '.claude-plugin/marketplace.json').write_text(json.dumps(data))
+        for n in plugins:
+            (root / n / '.claude-plugin').mkdir(parents=True)
+            (root / n / '.claude-plugin/plugin.json').write_text(json.dumps({'name': n, 'version': '1.0.0'}))
+
+    def market_version(self, root):
+        return json.loads((root / '.claude-plugin/marketplace.json').read_text()).get('metadata', {}).get('version')
+
+    def test_single_plugin_marketplace_version_follows_the_plugin(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.market_with(root, ['demo'], '1.0.0')
+            bump(root, 'demo', '1.1.0')
+            self.assertEqual(self.market_version(root), '1.1.0')
+
+    def test_multi_plugin_marketplace_version_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.market_with(root, ['demo', 'other'], '1.0.0')
+            bump(root, 'demo', '1.1.0')
+            self.assertEqual(self.market_version(root), '1.0.0')
+
+    def test_external_plugins_do_not_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.market_with(root, ['demo'], '1.0.0')
+            path = root / '.claude-plugin/marketplace.json'
+            data = json.loads(path.read_text())
+            data['plugins'].append({'name': 'ext', 'source': {'source': 'github', 'repo': 'o/r'}, 'version': '2.0.0'})
+            path.write_text(json.dumps(data))
+            bump(root, 'demo', '1.1.0')
+            self.assertEqual(self.market_version(root), '1.1.0')
+
+    def test_marketplace_version_is_not_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.market_with(root, ['demo'], None)
+            bump(root, 'demo', '1.1.0')
+            self.assertIsNone(self.market_version(root))
+
     def make(self, root, pyproject=None):
         (root / '.claude-plugin').mkdir()
         (root / 'demo/.claude-plugin').mkdir(parents=True)

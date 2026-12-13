@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Set a plugin's version in plugin.json, marketplace.json and a matching pyproject.toml together."""
+"""Set a plugin's version in plugin.json, marketplace.json and a matching pyproject.toml together.
+
+A one-plugin marketplace with metadata.version gets the same version there.
+"""
 import json
 import re
 import sys
@@ -26,6 +29,10 @@ def bump(root, plugin, version):
     manifest = json.loads(manifest_path.read_text())
     manifest['version'] = version
     entry['version'] = version
+    meta = market.get('metadata')
+    local = [p for p in market.get('plugins', []) if isinstance(p.get('source'), str) and p['source'].startswith('./')]
+    if len(local) == 1 and isinstance(meta, dict) and 'version' in meta:
+        meta['version'] = version
     dump(manifest_path, manifest)
     dump(market_path, market)
     sync_pyproject(root / 'pyproject.toml', plugin, version)
