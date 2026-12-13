@@ -606,5 +606,54 @@ class MarketTagTest(unittest.TestCase):
         self.assertNotIn('--v', done.stdout.replace('--- v1.0.1', ''))
 
 
+class SinglePluginMarketTest(unittest.TestCase):
+    """A one-plugin marketplace with a version: the plugin CHANGELOG serves the marketplace."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(self.tmp.name)
+        self.repo.plugin('demo', '1.0.0', LOG_1)
+        self.repo.set_market('1.0.0')
+        self.first = self.repo.commit('2026-01-01')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def bump(self):
+        self.repo.plugin('demo', '1.0.1', LOG_2)
+        self.repo.set_market('1.0.1')
+
+    def test_check_uses_the_plugin_changelog_and_needs_no_name(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.bump()
+        self.repo.commit('2026-02-01', push=False)
+        self.assertEqual(release.check(self.repo.root, 'origin/main'), [])
+
+    def test_check_still_needs_a_changelog_section(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.write('demo/skills/s/SKILL.md', 'changed\n')
+        self.repo.plugin('demo', '1.0.1')
+        self.repo.set_market('1.0.1')
+        self.repo.commit('2026-02-01', push=False)
+        self.assertIn('marketplace: version changed', ' '.join(release.check(self.repo.root, 'origin/main')))
+
+    def test_two_plugins_without_root_changelog_fail(self):
+        git(self.repo.root, 'switch', '-q', '-c', 'feature')
+        self.repo.plugin('other', '0.1.0', LOG_2)
+        self.repo.set_market('1.1.0')
+        self.repo.commit('2026-02-01', push=False)
+        self.assertIn('CHANGELOG.md has no new', ' '.join(release.check(self.repo.root, 'origin/main')))
+
+    def test_tag_plans_v_version_with_plugin_changelog_notes(self):
+        self.bump()
+        self.repo.commit('2026-02-01')
+        git(self.repo.root, 'tag', '-a', '--cleanup=verbatim', '-m',
+            release.plan_tags(self.repo.root, self.first)[0].message, 'v1.0.0', self.first)
+        plans = [p for p in release.plan_tags(self.repo.root, 'HEAD') if p.state == 'new']
+        self.assertEqual([p.tag for p in plans], ['v1.0.1'])
+        self.assertIn('## 2026-02-01', plans[0].notes)
+        self.assertNotIn('## 2026-01-01', plans[0].notes)
+
+
 if __name__ == '__main__':
     unittest.main()

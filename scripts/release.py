@@ -6,7 +6,8 @@
 
 Plugins, sources and versions come from .claude-plugin/marketplace.json. When it declares a
 marketplace version (metadata.version), releases are one `vX.Y.Z` tag for the marketplace with
-notes from the root CHANGELOG.md; otherwise every plugin gets its own `<plugin>--vX.Y.Z` tag.
+notes from the root CHANGELOG.md (a one-plugin marketplace without one uses the plugin's);
+otherwise every plugin gets its own `<plugin>--vX.Y.Z` tag.
 `tag` fetches origin (tags included) first, also with --dry-run.
 """
 import argparse
@@ -122,6 +123,14 @@ def changelog_path(repo, ref, source):
     return own if show(repo, ref, own) is not None else 'CHANGELOG.md'
 
 
+def market_log(repo, ref, plugins):
+    """The marketplace CHANGELOG: the root one, or the only plugin's when there is no root one."""
+    if show(repo, ref, ROOT_LOG) is None and len(plugins) == 1:
+        (source, _), = plugins.values()
+        return changelog_path(repo, ref, source)
+    return ROOT_LOG
+
+
 def shipped(path, source):
     rel = path[len(source) + 1:]
     return not (rel.startswith(NOT_SHIPPED_DIRS) or rel in NOT_SHIPPED_FILES)
@@ -192,18 +201,19 @@ def market_problems(repo, merge_base, since, before, after):
         return problems
     if old is not None and semver(new) <= semver(old):
         problems.append(f'marketplace: version {new} is not above {old}')
-    fresh = fresh_sections(repo, merge_base, since, ROOT_LOG)
+    log = market_log(repo, 'HEAD', after)
+    fresh = fresh_sections(repo, merge_base, since, log)
     if not fresh:
-        problems.append(f'marketplace: version changed but {ROOT_LOG} has no new or extended section '
+        problems.append(f'marketplace: version changed but {log} has no new or extended section '
                         f'dated on or after {since}')
-    elif old is not None:
-        released = {' '.join(entry.split()) for section in sections(show(repo, merge_base, ROOT_LOG)).values()
+    elif old is not None and len(after) > 1:
+        released = {' '.join(entry.split()) for section in sections(show(repo, merge_base, log)).values()
                     for _, entry in entries(section)}
         text = '\n'.join(entry for section in fresh for _, entry in entries(section)
                          if ' '.join(entry.split()) not in released)
         missing = [f'`{name}`' for name in sorted(names) if f'`{name}`' not in text]
         if missing:
-            problems.append(f'marketplace: no new {ROOT_LOG} entry names {", ".join(missing)}')
+            problems.append(f'marketplace: no new {log} entry names {", ".join(missing)}')
     return problems
 
 
@@ -330,7 +340,7 @@ def plan_tags(repo, ref):
     if market_version is not None:
         if semver(market_version) is None:
             raise ReleaseError(f'marketplace version {market_version!r} is not X.Y.Z')
-        releases = [(market_name or 'marketplace', market_version, 'v', ROOT_LOG)]
+        releases = [(market_name or 'marketplace', market_version, 'v', market_log(repo, MAIN, plugins))]
     else:
         releases = [(name, version, f'{name}--v', changelog_path(repo, MAIN, source))
                     for name, (source, version) in plugins.items()]
