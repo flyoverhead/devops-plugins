@@ -177,8 +177,8 @@ def test_manifest_and_marketplace():
     assert entry["category"] == "security" and "category" not in manifest
     log = (ROOT / "CHANGELOG.md").read_text()
     assert "## 2026-11-11" in log and "Unreleased" not in log
-    row = "| `regression-hunt` | `" + "`, `".join(ALL) + "` | |"
-    assert row in (ROOT.parent / "CLAUDE.md").read_text()
+    row = "| [`regression-hunt`](regression-hunt/README.md) | `" + "`, `".join(ALL) + "` | |"
+    assert row in (ROOT.parent / "README.md").read_text()
 
 
 def test_eval_cases_and_fixtures():

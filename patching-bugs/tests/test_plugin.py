@@ -170,7 +170,7 @@ def test_records_reference_has_every_record():
         assert name in ref, name
 
 
-def test_manifest_matches_marketplace_and_claude_md():
+def test_manifest_matches_marketplace_and_readme():
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     entry = next(p for p in json.loads(MARKET.read_text())["plugins"] if p["name"] == "patching-bugs")
     assert manifest["version"] == entry["version"] == "1.0.0"
@@ -180,8 +180,10 @@ def test_manifest_matches_marketplace_and_claude_md():
     assert entry["category"] == "security" and "category" not in manifest
     assert "## 2026-11-11" in (ROOT / "CHANGELOG.md").read_text()
     assert "Unreleased" not in (ROOT / "CHANGELOG.md").read_text()
-    claude = (ROOT.parent / "CLAUDE.md").read_text()
-    assert "| `patching-bugs` | `patching-bugs`, `reproduce-bug`, `validate-bug`, `implement-patch`, `prove-patch` |" in claude
+    readme = (ROOT.parent / "README.md").read_text()
+    row = ("| [`patching-bugs`](patching-bugs/README.md) | `patching-bugs`, `reproduce-bug`, `validate-bug`, "
+           "`implement-patch`, `prove-patch` | |")
+    assert row in readme
 
 
 def test_required_eval_cases_present():
