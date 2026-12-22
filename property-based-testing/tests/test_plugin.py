@@ -131,7 +131,8 @@ def test_manifest_and_marketplace_in_sync():
     assert entry["category"] == "security"
     for key in ("version", "description", "author", "license", "keywords"):
         assert entry[key] == plugin[key]
-    assert "property-based-testing" in (REPO / "CLAUDE.md").read_text()
+    row = "| [`property-based-testing`](property-based-testing/README.md) | `property-based-testing` | |"
+    assert row in (REPO / "README.md").read_text()
 
 
 def test_changelog_shape():

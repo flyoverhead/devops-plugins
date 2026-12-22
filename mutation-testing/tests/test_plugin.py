@@ -136,7 +136,7 @@ def test_references_linked_and_toc():
         assert len(lines) <= 100 or "## Contents" in lines[:12], ref.name
 
 
-def test_manifest_marketplace_claude_md():
+def test_manifest_marketplace_readme():
     plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     assert plugin["version"] == "1.0.0" and plugin["license"] == "MIT"
     assert plugin["author"] == {"name": "Aleksandr Letunov", "email": "flypatriotka@gmail.com"}
@@ -146,7 +146,8 @@ def test_manifest_marketplace_claude_md():
     assert entry["category"] == "security" and entry["source"] == "./mutation-testing"
     for key in ("version", "description", "author", "license", "keywords"):
         assert entry[key] == plugin[key]
-    assert "| `mutation-testing` | `mutation-testing` | |" in (REPO / "CLAUDE.md").read_text()
+    row = "| [`mutation-testing`](mutation-testing/README.md) | `mutation-testing` | |"
+    assert row in (REPO / "README.md").read_text()
 
 
 def test_changelog():
